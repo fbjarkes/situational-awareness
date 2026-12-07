@@ -22,6 +22,7 @@ from situational_awareness.theme_returns import build_theme_returns, theme_unive
 from situational_awareness.market_leaders import build_market_leaders
 from situational_awareness.cot import build_cot_section, download_history as download_cot_history, MARKETS as COT_MARKETS
 from situational_awareness.weekly_studies import update_gdx_breadth
+from situational_awareness.report_delivery import copy_report_to_tailscale
 from situational_awareness.config import ratio_lookback_months
 from situational_awareness.price_ratio import build_breadth_ratios, RATIO_SYMBOLS
 from situational_awareness.providers import alpaca_symbol, alpaca_unavailable_reason, fetch_alpaca_daily, provider_label
@@ -466,6 +467,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ratio-lookback", type=int, metavar="MONTHS", help="Ratio chart window; RATIO_LOOKBACK_MONTHS or .env (default 36)")
     parser.add_argument("--format", default="html,json", help="html, json, or html,json")
     parser.add_argument("--output", type=Path, default=ROOT / "reports")
+    parser.add_argument("--no-copy", action="store_true", help="Skip the default Tailscale HTML report copy")
+    parser.add_argument("--tailscale-target", help="Override REPORT_TAILSCALE_TARGET for this run")
     parser.add_argument("--weekly", action="store_true", help="Refresh weekly studies and write a separate weekly report; daily runs reuse their snapshots")
     parser.add_argument("--refresh", action="store_true", help="Refresh TradingView exceptions even if fetched today")
     parser.add_argument("--close-only", action="store_true", help="Exclude today's bar; report previous closes only")
@@ -632,12 +635,18 @@ def main(argv: list[str] | None = None) -> int:
                                 "data_mode": data_mode,
                                 "download_batch": stock_batch or (payload.get("download_date") if payload else None)}
         args.output.mkdir(parents=True, exist_ok=True)
+        html_path = None
         for fmt in sorted(formats):
             suffix = "-weekly" if args.weekly else ""
             path = args.output / f"market-report-{requested}{suffix}.{fmt}"
             content = render_html(report) if fmt == "html" else json.dumps(report, indent=2, allow_nan=False)
             path.write_text(content, encoding="utf-8")
             print(f"Saved {path.resolve()}")
+            if fmt == "html":
+                html_path = path
+        if html_path is not None:
+            delivery = copy_report_to_tailscale(html_path, target=args.tailscale_target, enabled=not args.no_copy)
+            print(delivery["message"])
         for symbol, s in report["series"].items():
             print(f'{symbol}: {s["latest"]["close"]:.2f} | daily {change_text(s["daily_change"])} | {s["as_of"]}')
         spy = report["spy"]

@@ -23,6 +23,11 @@ def fake_alpaca(symbols, start, end, *, feed, **_):
 
 
 class ReportTests(unittest.TestCase):
+    def setUp(self):
+        delivery = mock.patch.object(report, "copy_report_to_tailscale", return_value={"status": "skipped", "message": "Test delivery disabled."})
+        self.addCleanup(delivery.stop)
+        delivery.start()
+
     def payload(self):
         bars = [{"t": int(datetime(2026, 10, day, 13, 30, tzinfo=timezone.utc).timestamp()),
                  "c": float(day)} for day in (15, 16, 19, 20, 21, 22, 23, 24)]

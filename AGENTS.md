@@ -92,3 +92,19 @@
   or make financial-history calls without an explicit user request.
 - Daily runs reuse weekly GDX breadth unchanged. Only `--weekly` recalculates the
   saved US-listed subset; display its Weekly badge and last observation date.
+
+## Post-generation report delivery
+
+- After saving an HTML report, attempt a best-effort Tailscale file copy to the
+  peer configured by `REPORT_TAILSCALE_TARGET` in the ignored project `.env`.
+  `REPORT_TAILSCALE_COPY` defaults to true; process environment overrides `.env`.
+- Verify Tailscale is running/connected and the exact configured peer is online.
+  Missing CLI, disconnection, offline peers and transfer failures must not fail
+  report generation or remove its local output. Use bounded timeouts, no retries,
+  and argument-list subprocess calls (no shell).
+- Copy HTML only, after all requested local outputs are saved. JSON-only runs do
+  not transfer anything. Support `--no-copy` and a per-run `--tailscale-target`.
+- Keep personal hostnames in local configuration, with generic examples in Git.
+  Update the personal-ops catalog when delivery operations change; the current
+  catalog was checked against the live target when this integration was added.
+- Tests must mock report delivery; do not send test fixtures to real peers.

@@ -606,3 +606,31 @@ reserved for the small unsupported index/futures set; avoid unnecessary calls,
 reuse same-day exceptions, and stop on quota errors. Neither earnings report
 section currently runs; both display **Currently disabled**, including in their
 overview cards. Cached earnings remain untouched. AGENTS.md records these rules.
+
+## Post-generation Tailscale delivery
+
+After saving an HTML report, the CLI attempts to send it to the configured
+Tailscale peer with `tailscale file cp`. This is enabled by default when a target
+is configured. Put local settings in the Git-ignored project `.env`:
+
+```dotenv
+REPORT_TAILSCALE_COPY=true
+REPORT_TAILSCALE_TARGET=your-macbook-host
+```
+
+The verified local receiver is configured in this checkout's `.env`; generic
+examples in `.env.example` keep personal hostnames out of committed sources.
+Process environment overrides the file. `--no-copy` skips delivery for one run;
+`--tailscale-target HOST` overrides the receiver for one run. Set
+`REPORT_TAILSCALE_COPY=false` to disable the default permanently.
+
+Delivery checks the local Tailscale service and the configured peer's online
+state. Missing CLI, disconnected service, offline target, denied access, timeouts
+and transfer failures leave the local report intact and do not fail generation.
+Status checks time out after 8 seconds; copying times out after 45 seconds. No
+automatic reconnects or retries are attempted. Only HTML is sent, after the local
+HTML/JSON outputs are saved; JSON-only runs do not transfer files. Taildrop
+acceptance is reported separately from local generation. Receiver-side handling
+and any web publishing remain part of the Mac's existing setup.
+
+The machine/runbook entry is maintained in the private personal-ops catalog.

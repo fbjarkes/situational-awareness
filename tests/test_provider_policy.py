@@ -12,6 +12,11 @@ from tests.test_market_report import fake_alpaca
 
 
 class ProviderPolicyTests(unittest.TestCase):
+    def setUp(self):
+        delivery = patch.object(report, "copy_report_to_tailscale", return_value={"status": "skipped", "message": "Test delivery disabled."})
+        self.addCleanup(delivery.stop)
+        delivery.start()
+
     def test_default_routes_stock_universe_to_alpaca_and_disables_earnings(self):
         with tempfile.TemporaryDirectory(dir=report.ROOT / "reports") as folder:
             with patch.object(report, "fetch_alpaca_daily", side_effect=fake_alpaca) as stocks, patch.object(
