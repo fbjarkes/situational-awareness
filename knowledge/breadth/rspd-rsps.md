@@ -6,7 +6,7 @@ tags: [breadth, relative-strength, RSPD, RSPS, sectors]
 status: draft
 generated:
   by: codex/market-report-poc
-  at: "2026-11-04T22:26:27Z"
+  at: "2026-12-07T10:05:59Z"
 sources:
   - id: rspd-issuer
     resource: https://www.invesco.com/us-rest/contentdetail?contentId=1e0c7c23dbd92610VgnVCM1000006e36b50aRCRD&dnsName=us
@@ -48,9 +48,9 @@ Prices are provider-adjusted price closes and exclude dividend total returns;
 different distributions can affect comparisons. Preserve raw OHLCV through
 `situational_awareness.bar_store.save_bars` and retain input hashes, provider,
 fetch time, download date, and latest common observation date in report JSON.
-Stored runs use the latest complete paired batch. Fresh TradingView runs download
-both ETFs along with other daily report symbols. Alpaca runs read a complete
-stored Alpaca pair when available and otherwise show unavailable.
+Stored runs use the latest complete paired batch. New stock/ETF downloads use Alpaca, including both ratio legs. TradingView
+stock histories remain readable as legacy offline inputs only. Missing Alpaca
+legs remain unavailable; do not download them through TradingView.
 
 [^rspd-issuer]: Invesco RSPD factsheet, consulted 2026-11-04; equal-weight S&P 500 consumer discretionary sector exposure and quarterly rebalancing.
 [^rsps-issuer]: Invesco RSPS factsheet, consulted 2026-11-04; equal-weight S&P 500 consumer staples sector exposure and quarterly rebalancing.
@@ -59,5 +59,5 @@ stored Alpaca pair when available and otherwise show unavailable.
 
 `RATIO_LOOKBACK_MONTHS=36` in the project `.env` sets a three-year chart window.
 Process environment overrides the file; `--ratio-lookback MONTHS` overrides both.
-The setting is independent of the other report charts. Fresh TradingView runs
+The setting is independent of the other report charts. Fresh Alpaca runs
 request enough history; stored runs flag incomplete histories without downloading.

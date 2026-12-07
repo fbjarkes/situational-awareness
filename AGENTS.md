@@ -70,3 +70,25 @@
   `uv run market-report ...`, and `uv run --locked python -m unittest discover -s tests -v`.
 - Centralize workspace defaults in `situational_awareness.paths.PROJECT_ROOT`;
   preserve `knowledge/`, `data/`, and `reports/` locations when reorganizing code.
+
+## Provider usage and disabled earnings
+
+- Use Alpaca for all supported US-listed stock and ETF daily bars, including SPY,
+  themes, Market Leaders, ratio legs and US-listed GDX constituents. Batch and
+  deduplicate requests; persist through the ordinary bar store.
+- Use TradingView sparingly, only for report symbols Alpaca does not support:
+  MMOH/MMOF, VIX and the existing S&P/Nasdaq continuous futures. Do not retry empty
+  Alpaca stock data through TradingView automatically. Label missing data instead.
+- The default live provider policy is `auto`: Alpaca stocks/ETFs plus the small
+  TradingView exception set. `--provider tradingview` is a compatibility alias
+  for this policy, never authorization to download the stock universe there.
+  `--provider alpaca` makes no TradingView calls; `--provider snapshot` is offline.
+- Reuse the current Stockholm download day's TradingView exception files unless
+  explicitly refreshed. Stop exception requests at the first provider/quota error;
+  do not loop through cooldowns or spend daily quota testing retries.
+- Earnings downloads, cached earnings analysis and both report earnings sections
+  are currently disabled. Keep their navigation/overview entries visible with
+  “Currently disabled”; preserve existing cache files. Do not reactivate earnings
+  or make financial-history calls without an explicit user request.
+- Daily runs reuse weekly GDX breadth unchanged. Only `--weekly` recalculates the
+  saved US-listed subset; display its Weekly badge and last observation date.

@@ -20,13 +20,10 @@ from situational_awareness.bar_store import ROOT as DATA_ROOT, load_bars, save_b
 from situational_awareness.research_todos import collect_research_todos
 from situational_awareness.theme_returns import build_theme_returns, theme_universes
 from situational_awareness.market_leaders import build_market_leaders
-from situational_awareness.earnings_growth import build_earnings_growth
-from situational_awareness.spy_earnings import build_spy_revenue_screen
 from situational_awareness.cot import build_cot_section, download_history as download_cot_history, MARKETS as COT_MARKETS
 from situational_awareness.weekly_studies import update_gdx_breadth
 from situational_awareness.config import ratio_lookback_months
 from situational_awareness.price_ratio import build_breadth_ratios, RATIO_SYMBOLS
-from situational_awareness.earnings import download_earnings, cache_path as earnings_cache_path
 from situational_awareness.providers import alpaca_symbol, alpaca_unavailable_reason, fetch_alpaca_daily, provider_label
 from situational_awareness.price_stats import (cons_days_above_ma, cons_days_below_ma, cons_down_days, distance_from_ma,
                          streak_is_lower_bound, lowest_close_period)
@@ -65,6 +62,8 @@ async def fetch_tradingview(endpoint: str, as_of: date, start: date, symbols: tu
 
     if any(symbol.split(":", 1)[0] not in {"NYSE", "NASDAQ", "AMEX", "INDEX", "CBOE", "CME_MINI"} for symbol in symbols):
         raise ValueError("Report downloads only support US listings and US market indices/futures")
+    if any(alpaca_symbol(symbol) is not None for symbol in symbols):
+        raise ValueError("Use Alpaca for stock/ETF bars; TradingView is reserved for unsupported indices and futures")
     token = os.environ.get("TRADINGVIEW_MCP_TOKEN")
     headers = {"Authorization": f"Bearer {token}"} if token else None
     series = {}
@@ -414,12 +413,49 @@ def render_html(report: dict) -> str:
     return render_report(report, chart_svg, breadth_interpretation)
 
 
+def report_stock_symbols():
+    """Deduplicated US stock/ETF universe; no automatic TradingView fallback."""
+    canonical = {s for t in theme_universes(ROOT / "knowledge", ROOT / "data/gdx-symbol-map.json", include_extended=True)
+                 for s in t["symbols"]} | set(RATIO_SYMBOLS) | {"AMEX:SPY"}
+    return sorted({alpaca_symbol(s) for s in canonical if alpaca_symbol(s) is not None})
+
+
+def refresh_tradingview_exceptions(endpoint, cutoff, start, data_root, *, refresh=False):
+    """At most five daily calls: breadth, VIX and US futures, reusing today's files."""
+    download_date = datetime.now(ZoneInfo("Europe/Stockholm")).date().isoformat()
+    downloaded, notes = [], []
+    for symbol in (*SYMBOLS, VIX_SYMBOL, *(m[1] for m in COT_MARKETS.values())):
+        if not refresh:
+            try:
+                stored = load_bars([symbol], data_root, provider="tradingview", download_date=download_date)
+                if stored["series"][symbol]:
+                    continue
+            except ValueError:
+                pass
+        try:
+            fresh = asyncio.run(fetch_tradingview(endpoint, cutoff, start, (symbol,)))
+            save_bars(fresh, data_root)
+            downloaded.append(symbol)
+        except Exception:
+            notes.append(f"TradingView exception-series refresh failed at {symbol}; no further calls attempted. Stored data is used where available.")
+            break
+    return downloaded, notes
+
+
+def disable_earnings(report):
+    """No earnings cache reads, calculations or network calls while disabled."""
+    for section in ("earnings_growth", "spy_revenue_growth"):
+        report[section] = {"disabled": True, "status": "currently_disabled", "available": 0,
+                           "rows": [], "columns": 0,
+                           "reason": "Earnings downloads and analysis are currently disabled to conserve TradingView usage."}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["daily"], nargs="?", default="daily")
     parser.add_argument("--date", type=date.fromisoformat, default=None, help="As-of date YYYY-MM-DD; default today in Stockholm")
-    parser.add_argument("--provider", choices=["snapshot", "tradingview", "alpaca"], default="snapshot",
-                        help="snapshot reads stored bars; tradingview/alpaca download. Series a provider cannot supply are labelled in the report")
+    parser.add_argument("--provider", choices=["auto", "snapshot", "tradingview", "alpaca"], default="auto",
+                        help="auto: Alpaca stocks/ETFs plus sparse TradingView exceptions; alpaca: stocks only, reuse stored exceptions; snapshot: no downloads; tradingview is an alias for auto")
     parser.add_argument("--snapshot", type=Path, help="Optional legacy combined snapshot; default reads the per-symbol bar store")
     parser.add_argument("--data-root", type=Path, default=DATA_ROOT)
     parser.add_argument("--download-date", type=date.fromisoformat, help="Select a stored download batch")
@@ -431,7 +467,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--format", default="html,json", help="html, json, or html,json")
     parser.add_argument("--output", type=Path, default=ROOT / "reports")
     parser.add_argument("--weekly", action="store_true", help="Refresh weekly studies and write a separate weekly report; daily runs reuse their snapshots")
-    parser.add_argument("--refresh", action="store_true", help="Refresh live-provider cache")
+    parser.add_argument("--refresh", action="store_true", help="Refresh TradingView exceptions even if fetched today")
     parser.add_argument("--close-only", action="store_true", help="Exclude today's bar; report previous closes only")
     parser.add_argument("--vix-period", type=int, default=365, help="Maximum closes for VIX day-low metric (default 365 sessions)")
     args = parser.parse_args(argv)
@@ -439,6 +475,12 @@ def main(argv: list[str] | None = None) -> int:
         args.ratio_lookback = ratio_lookback_months(args.ratio_lookback)
     except ValueError as error:
         parser.error(str(error))
+    if args.provider == "auto" and (args.snapshot or args.download_date):
+        args.provider = "snapshot"
+    requested_provider = args.provider
+    supplement = args.provider in ("auto", "tradingview")
+    if supplement:
+        args.provider = "alpaca"
     formats = set(args.format.split(","))
     if not formats or not formats <= {"html", "json"}:
         parser.error("--format must be html, json, or html,json")
@@ -460,11 +502,30 @@ def main(argv: list[str] | None = None) -> int:
         ratio_start = months_before(requested, args.ratio_lookback) - timedelta(days=20)
         spy_start = min(requested - timedelta(days=SPY_HISTORY_DAYS), ratio_start)
         batch = args.download_date.isoformat() if args.download_date else None
-        vix_downloads = 0
         vix_batch = batch
+        stock_batch = None
+        exception_downloads, exception_notes = [], []
         if args.provider == "alpaca":
-            if args.snapshot or args.refresh:
-                parser.error("--snapshot and --refresh do not apply to --provider alpaca")
+            # All US stock/ETF bars use Alpaca; failures never trigger TradingView stock downloads.
+            alpaca_payload = fetch_alpaca_daily(report_stock_symbols(), spy_start, observation_cutoff(requested, today, args.close_only) + timedelta(days=1),
+                                                feed=args.alpaca_feed)
+            missing_stocks = alpaca_payload.pop("empty_symbols", [])
+            if alpaca_payload["series"]:
+                saved = save_bars(alpaca_payload, args.data_root)
+                stock_batch = saved[0].parent.name
+                spy_payload = load_bars(["SPY"], args.data_root, provider="alpaca", download_date=stock_batch) if "SPY" in alpaca_payload["series"] else None
+                spy_downloads = len(alpaca_payload["series"])
+                spy_source = f"Alpaca ({args.alpaca_feed} feed, fresh)"
+            else:
+                spy_note = "Alpaca returned no SPY daily bars for the requested window."
+        if supplement:
+            exception_downloads, exception_notes = refresh_tradingview_exceptions(
+                args.mcp_url, observation_cutoff(requested, today, args.close_only),
+                requested - timedelta(days=max(SPY_HISTORY_DAYS, args.vix_period * 2)),
+                args.data_root, refresh=args.refresh)
+        if args.provider == "alpaca":
+            if args.snapshot:
+                parser.error("--snapshot does not apply to live providers")
             availability = {s: provider_availability(s, "alpaca") for s in SYMBOLS}
             if any(a["status"] != "unavailable" for a in availability.values()):
                 raise ValueError("Alpaca breadth downloads are not implemented; update the knowledge data_providers entry and the report together")
@@ -481,17 +542,6 @@ def main(argv: list[str] | None = None) -> int:
                                  "status": "substituted" if payload else "unavailable",
                                  "reason": a["reason"],
                                  "source": f"stored TradingView batch day/{payload['download_date']}" if payload else None})
-            # SPY is a US ETF, so Alpaca supplies it directly; download failures fail the run.
-            alpaca_payload = fetch_alpaca_daily(["SPY"], spy_start, observation_cutoff(requested, today, args.close_only) + timedelta(days=1),
-                                                feed=args.alpaca_feed)
-            alpaca_payload.pop("empty_symbols")
-            if alpaca_payload["series"]:
-                saved = save_bars(alpaca_payload, args.data_root)
-                spy_payload = load_bars(["SPY"], args.data_root, provider="alpaca", download_date=saved[0].parent.name)
-                spy_downloads = 1
-                spy_source = f"Alpaca ({args.alpaca_feed} feed, fresh)"
-            else:
-                spy_note = "Alpaca returned no SPY daily bars for the requested window."
             names = "/".join(s.split(":")[1] for s in SYMBOLS)
             if payload:
                 source = f"bar store: day/{payload['download_date']} (TradingView; {names} unavailable from Alpaca)"
@@ -499,7 +549,7 @@ def main(argv: list[str] | None = None) -> int:
                 source = "unavailable"
                 report = unavailable_report(requested, args.lookback, args.close_only,
                                             f"{names} are not available from Alpaca and no stored TradingView batch was found. "
-                                            "Run with --provider tradingview, or download them to the bar store first.")
+                                            "Auto mode refreshes these limited exception series; otherwise download them to the bar store first.")
         elif args.provider == "snapshot":
             if args.refresh:
                 parser.error("--refresh requires --provider tradingview")
@@ -508,42 +558,17 @@ def main(argv: list[str] | None = None) -> int:
             if args.snapshot:
                 spy_payload, spy_source = payload, source
             else:
-                try:
-                    spy_payload = load_bars(["AMEX:SPY"], args.data_root, provider="tradingview", download_date=batch)
-                    spy_source = f"bar store: day/{spy_payload['download_date']}"
-                except ValueError:
-                    spy_note = "No stored TradingView AMEX:SPY history was found; download it to the bar store first."
-        else:
-            if not args.mcp_url:
-                parser.error("--provider tradingview requires --mcp-url or TRADINGVIEW_MCP_URL")
-            cache = ROOT / ".cache" / f"tradingview-{requested}-{args.lookback}m.json"
-            cached = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else {}
-            # Today's data keeps changing, so only completed days are served from cache.
-            if cached.get("bar_store_batch") and not args.refresh and requested < today:
-                payload = load_bars(SYMBOLS, args.data_root, download_date=cached["bar_store_batch"])
-                source = "TradingView MCP (cached)"
-                try:
-                    spy_payload = load_bars(["AMEX:SPY"], args.data_root, provider="tradingview", download_date=cached["bar_store_batch"])
-                    spy_source = source
-                except ValueError:
-                    spy_note = "Cached TradingView batch has no AMEX:SPY history; rerun with --refresh."
-            else:
-                payload = asyncio.run(fetch_tradingview(args.mcp_url, observation_cutoff(requested, today, args.close_only), months_before(requested, args.lookback) - timedelta(days=20)))
-                spy_fresh = asyncio.run(fetch_tradingview(args.mcp_url, observation_cutoff(requested, today, args.close_only), spy_start, ("AMEX:SPY",)))
-                saved = save_bars(payload, args.data_root)
-                save_bars(spy_fresh, args.data_root)
-                cache.parent.mkdir(parents=True, exist_ok=True)
-                cache.write_text(json.dumps({"bar_store_batch": saved[0].parent.name}), encoding="utf-8")
-                source = "TradingView MCP (fresh)"
-                spy_payload = load_bars(["AMEX:SPY"], args.data_root, provider="tradingview", download_date=saved[0].parent.name)
-                spy_source, spy_downloads = source, 1
-        if args.provider == "tradingview" and source == "TradingView MCP (fresh)":
-            vix_fresh = asyncio.run(fetch_tradingview(args.mcp_url, observation_cutoff(requested, today, args.close_only),
-                                                     requested - timedelta(days=max(SPY_HISTORY_DAYS, args.vix_period * 2)), (VIX_SYMBOL,)))
-            vix_saved = save_bars(vix_fresh, args.data_root)
-            vix_batch, vix_downloads = vix_saved[0].parent.name, 1
-        elif args.provider == "tradingview" and cached.get("bar_store_batch"):
-            vix_batch = cached["bar_store_batch"]
+                for candidate_provider, symbol in (("alpaca", "SPY"), ("tradingview", "AMEX:SPY")):
+                    try:
+                        spy_payload = load_bars([symbol], args.data_root, provider=candidate_provider, download_date=batch)
+                        spy_provider = candidate_provider
+                        stock_batch = spy_payload["download_date"]
+                        spy_source = f"bar store: day/{stock_batch} ({candidate_provider})"
+                        break
+                    except ValueError:
+                        continue
+                if spy_payload is None:
+                    spy_note = "No stored SPY history was found; download stock/ETF bars through Alpaca."
         try:
             vix_payload = load_bars([VIX_SYMBOL], args.data_root, provider="tradingview", download_date=vix_batch)
         except ValueError:
@@ -556,7 +581,10 @@ def main(argv: list[str] | None = None) -> int:
                              "source": f"stored TradingView batch day/{vix_payload['download_date']}" if vix_payload else None})
         if report is None:
             report = build_report(payload, requested, args.lookback, source, now, args.close_only)
-        report["requested_provider"] = None if args.provider == "snapshot" else args.provider
+        report["requested_provider"] = None if args.provider == "snapshot" else requested_provider
+        report["notes"].extend(exception_notes)
+        if args.provider == "alpaca" and missing_stocks:
+            report["notes"].append("Alpaca returned no bars for: " + ", ".join(missing_stocks) + ". No TradingView stock fallback was attempted.")
         report["provider_coverage"] = coverage
         report["vix"] = vix_section(vix_payload, requested, args.lookback, now, args.close_only, args.vix_period)
         report["warnings"].extend(report["vix"].get("warnings", []))
@@ -566,21 +594,8 @@ def main(argv: list[str] | None = None) -> int:
         if "metrics" in report["spy"]:
             report["spy"]["interpretation"] = spy_interpretation(report["spy"])
             report["warnings"].extend(report["spy"]["warnings"])
-        theme_provider = "alpaca" if args.provider == "alpaca" else "tradingview"
-        theme_batch = batch or (payload.get("download_date") if payload else None)
-        theme_downloads = 0
-        if args.provider == "tradingview" and source == "TradingView MCP (fresh)":
-            theme_symbols = sorted(({s for t in theme_universes(ROOT / "knowledge", ROOT / "data/gdx-symbol-map.json", include_extended=True) for s in t["symbols"]} | {m[1] for m in COT_MARKETS.values()}) - set(RATIO_SYMBOLS))
-            if theme_symbols:
-                fresh = asyncio.run(fetch_tradingview(args.mcp_url, observation_cutoff(requested, today, args.close_only),
-                                                     requested - timedelta(days=430), tuple(theme_symbols)))
-                paths = save_bars(fresh, args.data_root)
-                theme_batch = paths[0].parent.name
-                theme_downloads = len(fresh["series"])
-            ratio_fresh = asyncio.run(fetch_tradingview(args.mcp_url, observation_cutoff(requested, today, args.close_only),
-                                                       ratio_start, tuple(s for s in RATIO_SYMBOLS if s != "AMEX:SPY")))
-            save_bars(ratio_fresh, args.data_root)
-            theme_downloads += len(ratio_fresh["series"])
+        theme_provider = spy_provider
+        theme_batch = stock_batch or batch or (payload.get("download_date") if payload else None)
         report["edition"] = "weekly" if args.weekly else "daily"
         try:
             report["weekly_studies"] = {"gdx_breadth": update_gdx_breadth(
@@ -598,18 +613,8 @@ def main(argv: list[str] | None = None) -> int:
         report["market_leaders"] = build_market_leaders(ROOT / "knowledge", observation_cutoff(requested, today, args.close_only),
                                                        data_root=args.data_root, download_date=report["theme_returns"]["download_date"],
                                                        provider=theme_provider, symbol_map=ROOT / "data/gdx-symbol-map.json")
-        leader_symbols = [row["symbol"] for row in report["market_leaders"]["rows"]]
-        if args.provider == "tradingview" and source == "TradingView MCP (fresh)":
-            for symbol in leader_symbols:
-                if not earnings_cache_path(symbol).exists():
-                    try:
-                        download_earnings(symbol, endpoint=args.mcp_url)
-                    except Exception:
-                        report["notes"].append(f"{symbol}: earnings download failed; quarterly growth is unavailable.")
-        report["earnings_growth"] = build_earnings_growth(leader_symbols)
-        report["spy_revenue_growth"] = build_spy_revenue_screen(ROOT / "knowledge/index/spy-holdings.md",
-                                                               ROOT / "data/earnings/spy-symbol-map.json")
-        if args.provider == "tradingview" and source == "TradingView MCP (fresh)":
+        disable_earnings(report)
+        if supplement:
             try:
                 download_cot_history()
             except Exception:
@@ -617,13 +622,15 @@ def main(argv: list[str] | None = None) -> int:
         report["cot"] = build_cot_section(observation_cutoff(requested, today, args.close_only), bar_root=args.data_root)
         report["price_ratios"] = build_breadth_ratios(observation_cutoff(requested, today, args.close_only), months=args.ratio_lookback,
                                               data_root=args.data_root, provider=theme_provider)
-        fresh_download = args.provider == "tradingview" and source == "TradingView MCP (fresh)"
+        fresh_download = bool(exception_downloads)
         data_mode = "Fresh download" if fresh_download else "Stored data"
         if args.provider == "alpaca":
-            data_mode = "Alpaca · SPY " + ("downloaded" if spy_downloads else "unavailable") + " · breadth " + ("from stored TradingView data" if payload else "unavailable")
-        report["run_status"] = {"downloaded_symbols": (len(payload["series"]) if fresh_download else 0) + spy_downloads + vix_downloads + theme_downloads,
+            data_mode = f"Alpaca · {spy_downloads} stock/ETF symbols downloaded · {len(exception_downloads)} TradingView exceptions downloaded"
+        report["run_status"] = {"downloaded_symbols": len(exception_downloads) + spy_downloads,
+                                "tradingview_downloaded_symbols": exception_downloads,
+                                "alpaca_downloaded_symbols": spy_downloads,
                                 "data_mode": data_mode,
-                                "download_batch": payload.get("download_date") if payload else None}
+                                "download_batch": stock_batch or (payload.get("download_date") if payload else None)}
         args.output.mkdir(parents=True, exist_ok=True)
         for fmt in sorted(formats):
             suffix = "-weekly" if args.weekly else ""

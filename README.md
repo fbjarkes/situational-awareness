@@ -20,7 +20,7 @@ uv.lock                    Locked dependency versions
 ```powershell
 uv sync --locked
 uv run market-report --help
-uv run market-report --provider tradingview --refresh
+uv run market-report --provider auto
 uv run --locked python -m unittest discover -s tests -v
 ```
 
@@ -74,7 +74,7 @@ returns (20% each) with distance below the trailing 252-session closing high
 The table shows the top ten, all four return components, and distance from the high.
 A full 252-session price history is required; the composite is expressed in points. Stocks missing any required
 history are excluded with reasons in report JSON and the methodology panel.
-Stored runs do not fetch missing extended candidates; live TradingView runs
+Stored runs do not fetch missing extended candidates; live Alpaca-first runs
 include them in downloads. Fund exposures are excluded; mapped US-listed GDX
 holdings are included. The score is descriptive, not a percentile or trading rule.
 
@@ -102,10 +102,10 @@ change in the theme/SPY price ratio: `100 * ((1 + theme_return) /
 SPY. A common benchmark makes rankings comparable between themes within each
 column; all inputs come from the same archived batch.
 
-Snapshot runs read archived data; live TradingView report runs also download the
+Snapshot runs read archived data; live report runs also download the
 configured core theme symbols, retaining at least 430 calendar days. Alpaca report
-runs currently use **stored Alpaca theme bars** from the selected batch; missing
-theme data is shown as N/A. It does not substitute TradingView theme prices.
+runs refresh the stock universe through Alpaca and read that saved batch; missing
+theme data is shown as N/A. TradingView stock prices are never substituted.
 The calculations are reusable through `theme_returns.basket_returns` and
 `theme_returns.build_theme_returns`. They do not enable an RS/trading signal.
 
@@ -195,7 +195,7 @@ Outputs go to `reports/market-report-YYYY-MM-DD.html` and `.json`.
 Use `--output PATH` to change the destination. Rerunning a date replaces that
 date's outputs. `--lookback` is an integer number of calendar months (default 6).
 
-The default `--provider snapshot` reads MMOH/MMOF from the latest complete
+Offline `--provider snapshot` reads MMOH/MMOF from the latest complete
 batch in the per-symbol bar store. It does not fetch new readings.
 Use `--download-date 2026-10-25` to pin the batch, or `--snapshot PATH` for a
 legacy combined snapshot. Raw data is ignored by Git and must be fetched or
@@ -222,58 +222,38 @@ Existing combined downloads were copied into the dated store while retaining
 their original fetch timestamps. Legacy originals are kept locally for recovery.
 Derived breadth snapshots and symbol maps remain outside the raw bar store.
 
-## Live TradingView provider
+## Live providers: Alpaca first
+
+The default is `--provider auto`. It downloads the complete stock/ETF universe
+through Alpaca, with batched/paginated requests, and uses TradingView only for
+MMOH, MMOF, VIX, ES1! and NQ1!. These five exception symbols reuse files fetched
+on the current Stockholm date unless `--refresh` is explicitly supplied. Stop
+at the first TradingView failure; no retry loop spends quota on cooldowns.
 
 ```powershell
-$env:TRADINGVIEW_MCP_TOKEN = '<your independently provisioned bearer token>'
-uv run market-report --provider tradingview --refresh
-```
-
-The default Streamable HTTP endpoint is `https://mcp.tradingview.com/mcp`, as
-configured locally. Override it with `--mcp-url` or `TRADINGVIEW_MCP_URL`.
-The endpoint must expose a single tool whose name ends with `get_ohlcv` and
-which accepts TradingView's OHLCV arguments.
-
-**Authentication is required:** an unauthenticated initialization request to
-this endpoint returned HTTP 401 during verification. The chat connection's
-credentials are not exported or reused by this script. The PoC accepts a
-bearer token through `TRADINGVIEW_MCP_TOKEN`; obtaining/renewing a standalone
-token or implementing an OAuth flow remains an integration step. Consequently,
-the live provider has not been verified end to end against authenticated
-TradingView. Snapshot generation is fully runnable and tested.
-
-Live responses are archived in the bar store; `.cache/` holds only batch
-pointers keyed by requested date and lookback, not another copy of bar data.
-Use `--refresh` in scheduled jobs to ensure a fresh request each run. Failed
-requests return a nonzero exit status; they never silently fall back to the
-local snapshot. Tokens and endpoint URLs are excluded from report metadata.
-The provider fetches a little extra history for five-session comparisons.
-It rejects truncated responses instead of silently reporting partial history.
-
-## Alpaca provider
-
-Alpaca is an alternative source for US-listed stocks and ETFs. Set
-`APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` (optionally `APCA_DATA_URL`).
-Downloads use the bar store with plain tickers (`NEM`, not `NYSE:NEM`)
-and record the feed and price adjustment.
-
-```powershell
+uv run market-report
 uv run market-report --provider alpaca
-uv run custom-breadth --symbols NYSE:NEM NYSE:AEM --alpaca --alpaca-feed sip --ma 50 --output data/us-miners-example.json
+uv run market-report --provider snapshot --download-date 2026-12-06
 ```
 
-With `--provider alpaca`, the report downloads SPY from Alpaca for the S&P 500
-card (`--alpaca-feed iex|sip`, default `iex`); credentials are then required.
+Set `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` for the Alpaca HTTP downloader.
+`--alpaca-feed iex` is the default; `sip` needs the appropriate data entitlement.
+IEX prices and volume can differ from consolidated SIP observations. Bars are
+split-adjusted; feed, adjustment and fetch metadata stay with the raw files.
 
-**Limitations.** MMOH and MMOF are TradingView-only indices. With
-`--provider alpaca` the report reads them from the latest stored TradingView
-batch and shows a "Provider limitations" panel plus a source label on the
-section; with no stored batch the section is shown as unavailable. Alpaca has
-no foreign listings, so GDX breadth from Alpaca covers at most 32 of 59
-constituents; the missing ones are listed in the snapshot and the report.
-The free `iex` feed's close is IEX-only; use `--alpaca-feed sip` for research.
-Use `--provider alpaca` with stored reads of `custom-breadth` to select
-Alpaca files. See the [data providers reference](knowledge/references/data-providers.md).
+`--provider alpaca` refreshes all report stocks/ETFs but makes no TradingView
+calls, reusing saved exception data. `--provider snapshot` makes no downloads;
+explicit `--snapshot` or `--download-date` also select offline mode by default.
+Stock-derived sections prefer a stored Alpaca batch; legacy TradingView stock
+histories remain readable offline and are labelled with their original provider.
+Missing stock data is never fetched through TradingView automatically.
+
+`--provider tradingview` remains a compatibility alias for `auto`, rather than
+an instruction to download the stock universe there. The sparse TradingView
+HTTP path uses `--mcp-url` / `TRADINGVIEW_MCP_URL` and `TRADINGVIEW_MCP_TOKEN` where
+required by the endpoint. If direct authentication fails, existing exception
+histories remain visible with availability notes; no stock fallback is attempted.
+See [provider policy](knowledge/references/data-providers.md) and AGENTS.md.
 
 ## Dates and interpretation
 
@@ -309,7 +289,7 @@ No scheduled task is installed by this PoC.
 Windows Task Scheduler example (daily at 07:00 Stockholm local time):
 
 - Program: full path returned by `Get-Command uv`.
-- Arguments: `run --project "C:\projects\situational-awareness" market-report --provider tradingview --refresh`
+- Arguments: `run --project "C:\projects\situational-awareness" market-report --provider auto`
 - Start in: `C:\projects\situational-awareness` (replace with your checkout path).
 - Configure authentication in the scheduler account's environment. Do not put
   the token in command arguments. Capture failures with your scheduler's logs.
@@ -318,7 +298,7 @@ Equivalent cron example on a machine whose scheduler timezone is Stockholm
 (replace the paths; provision the token in the execution environment):
 
 ```cron
-0 7 * * * cd /path/to/situational-awareness && /path/to/uv run market-report --provider tradingview --refresh >> market-report.log 2>&1
+0 7 * * * cd /path/to/situational-awareness && /path/to/uv run market-report --provider auto >> market-report.log 2>&1
 ```
 
 ## Custom constituent breadth
@@ -349,10 +329,8 @@ GDX subset, use `uv run market-report --weekly`. This uses the issuer holdings
 and local symbol map, filters out foreign listings, and writes the weekly cache.
 The map, raw histories, and derived snapshots stay under ignored `data/`.
 
-To fetch all available history, replace `--download-date` and its value with
-`--mcp-url https://mcp.tradingview.com/mcp`. Every completed symbol is archived
-automatically; no separate save option is needed. It uses
-`TRADINGVIEW_MCP_TOKEN` and pages history backwards. `--end` limits the last included date; use the latest
+For new US stock/ETF downloads use `--alpaca`; do not use the TradingView MCP
+path for these supported symbols. Raw bars are archived automatically. `--end` limits the last included date; use the latest
 completed session to avoid forming bars. `--start` limits output dates, not
 downloaded warmup. Without dates, all available supplied/downloaded history is used.
 
@@ -395,6 +373,10 @@ so further market sections and providers can be introduced independently.
 
 ## Quarterly earnings cache
 
+**Currently disabled in reports.** No financial-history downloads, cache reads or
+earnings calculations run. Existing cache files and the utility/methodology below
+are retained for a future explicit reactivation.
+
 ```powershell
 uv run earnings NASDAQ:MSFT --years 5
 uv run earnings NASDAQ:MSFT --years 5 --refresh
@@ -433,6 +415,10 @@ returned, not automatically converted to USD or normalized to GAAP/diluted EPS.
 
 ## Quarterly growth report section
 
+**Currently disabled in reports.** No financial-history downloads, cache reads or
+earnings calculations run. Existing cache files and the utility/methodology below
+are retained for a future explicit reactivation.
+
 Quarterly Earnings shows one row per current top-ten Market Leader, with revenue
 and EPS YoY growth in each provider-quarter cell. Actual amounts appear in
 parentheses: revenue uses compact K/M/B/T formatting and EPS uses two decimals
@@ -448,9 +434,9 @@ values, label gaps/duplicates, and zero/negative EPS or revenue bases show N/A.
 This avoids interpreting a loss-to-profit EPS transition as a conventional growth
 percentage. Quarter comparisons are not seasonally adjusted.
 
-Snapshot reports only read `data/earnings/`; live TradingView report runs fetch
-missing leader caches and retain existing ones without expiry. No other report
-provider is substituted. Earnings and bar downloads are separate, and cached
+While disabled, neither live nor snapshot reports read `data/earnings/` or fetch
+missing leader caches. When explicitly re-enabled in future, the preserved
+methodology can reuse those caches without expiry. Earnings and bar downloads are separate, and cached
 financials can contain later restatements, so historical report dates do not make
 this point-in-time financial data. Report JSON records cache hashes, fetch times,
 requests, warnings, and YoY availability reasons. The reusable functions are
@@ -495,12 +481,16 @@ creating a separate limiter instance with the desired settings.
 
 ## S&P 500 revenue-growth screen
 
+**Currently disabled in reports.** No financial-history downloads, cache reads or
+earnings calculations run. Existing cache files and the utility/methodology below
+are retained for a future explicit reactivation.
+
 S&P 500 Earnings uses the 503 numbered security rows in
 `knowledge/index/spy-holdings.md`, not a substituted current index universe.
 `data/earnings/spy-symbol-map.json` records exact TradingView ticker resolutions.
 Cash/non-standard rows are excluded; multiple listed share classes remain separate.
-Existing financial caches are reused without expiry; this screen reads stored
-financials only and does not initiate hundreds of downloads on a report run.
+The preserved screen methodology uses cached financials, but the report does not
+read them or calculate this screen while it is disabled.
 
 A security qualifies only when its **latest two** reported quarters are consecutive
 and each has revenue growth **strictly above 25% YoY**. Same-quarter prior-year
@@ -533,7 +523,7 @@ and derives `data/cot/sp500-nasdaq-history.json`. Exact consolidated CFTC codes
 are 13874+ and 20974+. The parser retains small reconciliation residuals and
 rejects conflicting duplicate records. Report JSON records input hashes.
 
-Stored report runs use the snapshot and archived ES/NQ prices. Fresh TradingView
+Stored report runs use the snapshot and archived ES/NQ prices. Fresh auto
 report runs also fetch ES1!/NQ1! daily bars and refresh CFTC history, reusing that
 calendar day's downloaded archives. CFTC failures retain stored history with a
 note. The CFTC source is independent of TradingView; use `cot --refresh` to
@@ -557,7 +547,7 @@ all pairs identically. Add report studies to `RATIO_STUDIES`; download symbols a
 derived from that configuration, with SPY reused across studies.
 
 Each pair uses one complete provider/download batch. Invalid or missing paired
-closes leave gaps; report cutoffs and lookback apply. Fresh TradingView runs fetch
+closes leave gaps; report cutoffs and lookback apply. Fresh Alpaca runs fetch
 the configured symbols; stored runs read the latest complete pair, or an explicit
 `download_date` supplied to the helper. Alpaca requires archived Alpaca histories.
 Raw bars remain in the bar store and report JSON retains input hashes and dates.
@@ -575,7 +565,7 @@ Accepted values are 1–120 calendar months. For example:
 uv run market-report --provider tradingview --ratio-lookback 36
 ```
 
-Fresh TradingView runs request the configured ratio history (with a small calendar
+Fresh Alpaca runs request the configured ratio history (with a small calendar
 buffer) for the ratio ETFs, reusing SPY's longer history. Stored runs never fetch
 missing bars; charts explicitly flag incomplete history. Each report JSON records
 the resolved window and input provenance. Changing `.env` takes effect next run.
@@ -588,8 +578,8 @@ uses the fixed **US-listed subset**, so it is not comparable with the older full
 international universe.
 
 ```powershell
-uv run market-report --provider tradingview
-uv run market-report --provider tradingview --weekly
+uv run market-report --provider auto
+uv run market-report --provider auto --weekly
 ```
 
 Both editions contain the same sections. GDX breadth is currently the weekly
@@ -604,7 +594,15 @@ is `data/gdx-breadth-us-sma50.json`; legacy international snapshots are not show
 If no weekly snapshot exists, the report asks for a `--weekly` run. Failed weekly
 refreshes keep the previous valid snapshot and show an availability note.
 
-With the default `--provider snapshot`, neither edition downloads data; `--weekly`
-recalculates using a complete stored US batch. For fresh prices choose TradingView.
+With `--provider snapshot`, neither edition downloads data; `--weekly`
+recalculates using a complete stored US batch. For fresh prices choose auto (Alpaca stocks plus sparse TradingView exceptions).
 Earnings caches retain their existing reuse policy. Other report sections retain
 their existing cadence; additional studies can be classified as weekly later.
+
+## Current operational policy
+
+Alpaca is the source for every supported stock/ETF bar download. TradingView is
+reserved for the small unsupported index/futures set; avoid unnecessary calls,
+reuse same-day exceptions, and stop on quota errors. Neither earnings report
+section currently runs; both display **Currently disabled**, including in their
+overview cards. Cached earnings remain untouched. AGENTS.md records these rules.

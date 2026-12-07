@@ -16,6 +16,8 @@ from situational_awareness.providers import alpaca_symbol, alpaca_unavailable_re
 
 async def download_history(symbols, endpoint, end=None, data_root=DATA_ROOT):
     """Fetch all available daily history, paging backwards without a start cutoff."""
+    if any(alpaca_symbol(symbol) is not None for symbol in symbols):
+        raise ValueError("Use --alpaca for US stock/ETF bars; TradingView is reserved for unsupported symbols")
     from mcp import ClientSession
     from mcp.client.streamable_http import streamablehttp_client
 

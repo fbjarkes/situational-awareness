@@ -6,7 +6,7 @@ status: draft
 tags: [breadth, methodology, custom, GDX]
 generated:
   by: codex/market-report-poc
-  at: "2026-11-04T22:50:06Z"
+  at: "2026-12-07T10:05:59Z"
 market_report:
   symbol: CUSTOM:GDX-SMA50
   section: themes
@@ -88,7 +88,7 @@ Only `market-report --weekly` updates it. The default local file is
 `data/gdx-breadth-us-sma50.json`; `--gdx-breadth PATH` can select another US-only
 snapshot. A legacy snapshot containing foreign symbols is not displayed.
 
-A fresh TradingView weekly run shares the US stock bars already needed by theme
+A fresh auto/Alpaca weekly run shares the Alpaca US stock bars already needed by theme
 returns; it does not fetch a second international GDX basket. A snapshot-provider
 weekly run recalculates from one complete stored provider/download batch, without
 network calls. Missing inputs retain the previous snapshot with an availability

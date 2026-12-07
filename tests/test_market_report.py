@@ -224,7 +224,7 @@ class ReportTests(unittest.TestCase):
             root = Path(folder) / "store"
             save_bars(self.payload(), root)
             save_bars({"provider": "tradingview", "fetched_at": "2026-10-24T00:00:00Z", "series": {"AMEX:SPY": spy_bars()}}, root)
-            self.assertEqual(report.main(["--date", "2026-10-23", "--data-root", str(root),
+            self.assertEqual(report.main(["--provider", "snapshot", "--date", "2026-10-23", "--data-root", str(root),
                                           "--gdx-breadth", str(Path(folder) / "none.json"), "--output", folder]), 0)
             data = json.loads((Path(folder) / "market-report-2026-10-23.json").read_text())
             m = data["spy"]["metrics"]

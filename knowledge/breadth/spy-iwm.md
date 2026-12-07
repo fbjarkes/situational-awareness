@@ -6,7 +6,7 @@ tags: [breadth, relative-strength, SPY, IWM]
 status: draft
 generated:
   by: codex/market-report-poc
-  at: "2026-11-04T22:26:27Z"
+  at: "2026-12-07T10:05:59Z"
 sources:
   - id: iwm-issuer
     resource: https://www.ishares.com/us/products/239710/ishares-russell-2000-etf
@@ -40,8 +40,8 @@ and level 1 has no special signal meaning. Provider price adjustments can affect
 comparisons; this is not dividend-adjusted total-return relative strength.
 
 Archive raw prices through `bar_store.save_bars`; retain download date, fetch time,
-provider, observation dates and input hashes in report JSON. Fresh TradingView runs
-fetch both legs, sharing the SPY download across studies. Stored runs load the
+provider, observation dates and input hashes in report JSON. Fresh auto/Alpaca runs
+fetch both legs through Alpaca, sharing the SPY download across studies. Stored runs load the
 latest complete pair; Alpaca requires an archived Alpaca pair or shows unavailable.
 
 [^iwm-issuer]: Official issuer fund overview, consulted 2026-11-04.
@@ -50,5 +50,5 @@ latest complete pair; Alpaca requires an archived Alpaca pair or shows unavailab
 
 `RATIO_LOOKBACK_MONTHS=36` in the project `.env` sets a three-year chart window.
 Process environment overrides the file; `--ratio-lookback MONTHS` overrides both.
-The setting is independent of the other report charts. Fresh TradingView runs
+The setting is independent of the other report charts. Fresh Alpaca runs
 request enough history; stored runs flag incomplete histories without downloading.

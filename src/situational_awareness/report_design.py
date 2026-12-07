@@ -247,6 +247,8 @@ def market_leaders_card(section):
 def earnings_growth_card(section, *, spy_screen=False):
     if not section:
         return '<p class="unavailable">Quarterly earnings have not been loaded.</p>'
+    if section.get("disabled"):
+        return '<article class="card"><h3>Currently disabled</h3><p>' + escape(section["reason"]) + '</p></article>'
     count = section["columns"]
     headers = '<th scope="col" style="position:sticky;left:0;background:var(--panel);min-width:150px">Company</th>' + ''.join(
         f'<th scope="col" style="min-width:140px;white-space:nowrap">{"Latest record" if i == 0 else "Prior record " + str(i)}</th>' for i in range(count))
@@ -403,6 +405,10 @@ def render_report(report, chart, interpretation):
             latest = max((m["as_of"] for m in markets), default="unavailable")
             preview = f'{len(markets)} markets · latest positioning {latest}'
             badge = "Available" if markets else "Unavailable"
+        elif key in {"earnings", "spy-earnings"} and report.get("earnings_growth" if key == "earnings" else "spy_revenue_growth", {}).get("disabled"):
+            description = "Earnings downloads and analysis are currently disabled."
+            preview = "Existing earnings caches are preserved; no earnings calls are made."
+            badge = "Currently disabled"
         elif key == "spy-earnings":
             description = "SPY holdings with revenue growth above 25% YoY in each of the latest two consecutive quarters."
             screen = report.get("spy_revenue_growth", {})

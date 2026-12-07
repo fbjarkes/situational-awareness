@@ -6,17 +6,24 @@ tags: [SPY, earnings, revenue, growth, screening]
 status: draft
 generated:
   by: codex/market-report-poc
-  at: "2026-10-31T22:57:35Z"
+  at: "2026-12-07T10:04:52Z"
 sources:
   - id: holdings
     resource: /index/spy-holdings.md
     title: Recorded SPY holdings snapshot
 market_report:
   section: spy-earnings
-  implementation_status: metrics_available
+  implementation_status: currently_disabled
   evidence_status: descriptive
   enabled: false
 ---
+# Current availability
+
+Currently disabled by user instruction. The report does not download financial
+history, read earnings caches or calculate this screen. Its navigation, overview
+card and report section remain visible as **Currently disabled**. Existing cache
+files and the methodology below are retained for a future explicit reactivation.
+
 # Definition
 
 Use the numbered listed securities in [SPY holdings](/index/spy-holdings.md).

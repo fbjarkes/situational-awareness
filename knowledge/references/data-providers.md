@@ -5,11 +5,11 @@ description: Which report series TradingView and Alpaca can supply, how unavaila
 tags: [data, providers, alpaca, tradingview, methodology]
 status: draft
 generated:
-  by: claude-code/claude-opus-5-5
-  at: "2026-10-26T12:00:00Z"
+  by: codex/market-report-poc
+  at: "2026-12-07T10:04:52Z"
 market_report:
   providers: [tradingview, alpaca]
-  default_provider: snapshot
+  default_provider: auto
   substitution_policy: label_and_keep_original_provider
   implementation_status: report_and_custom_breadth
 sources:
@@ -41,34 +41,40 @@ a batch never combines providers, feeds, or adjustment settings.
 - `NEM` resolved to the NYSE-listed Newmont asset, and SPY daily bars were
   returned, timestamped at 04:00 UTC (New York midnight).[^alpaca-asset-lookup]
 
-# GDX constituents
+# Current provider policy
 
-Of the 59 GDX security rows, 27 carry a non-US market suffix
-(AU, CN, LN, HK, IJ, MM) and have no Alpaca listing. The remaining 32 have
-plain labels and are treated as US listings; each has not been individually
-verified on Alpaca.[^gdx-holdings] An Alpaca GDX breadth series therefore covers
-at most 32/59 (54%) of the fixed universe, below the report's 0.8 minimum
-coverage, so its percentages are suppressed unless that cutoff is lowered.
-Even then, it is a US-listed subset that is not comparable with the
-TradingView full-universe series. Do not combine the two into one history.
+Alpaca supplies supported US-listed stock and ETF bars: SPY, theme members,
+Market Leaders, all ratio legs and the US-listed GDX subset. Fetch these in
+batches and persist through the bar store. No automatic TradingView fallback
+is allowed for missing Alpaca stock data. Foreign stock listings are not report
+inputs. The fixed US subset and global GDX portfolio are different universes.[^gdx-holdings]
+
+TradingView calls are reserved for MMOH/MMOF, VIX and the existing US S&P/Nasdaq
+continuous futures, which have no Alpaca stock-bar equivalent. Normal auto runs
+request at most these five symbols, reusing current Stockholm-day files. A
+provider failure stops further exception calls; do not loop through cooldowns.
+Stored series retain their provider, download date and stale-data notices.
 
 # Report behavior
 
-- SPY is available from both providers. Stored runs and `--provider tradingview`
-  use `AMEX:SPY`; `--provider alpaca` downloads `SPY` from Alpaca (about three
-  years of daily history) and labels the feed on the card.
-- `--provider alpaca` reads TradingView-only breadth series from the latest
-  complete stored TradingView batch (or `--download-date`) and labels each one
-  in a visible "Provider limitations" panel and on the section. JSON records
-  the substitution in `provider_coverage`.
-- With no stored TradingView batch, the breadth section renders as
-  unavailable instead of failing the report.
-- A GDX snapshot built from Alpaca lists the constituents it could not supply
-  in `universe.provider_unavailable`. The report shows how many were missing.
-- Failed downloads still fail the run; they never fall back to another provider.
-
-Per-series availability for MMOH/MMOF is recorded in each concept's
-`market_report.data_providers` field, which the report reads.
+- Default `--provider auto` downloads stock/ETF bars with Alpaca and refreshes the
+  small TradingView exception set. `--provider tradingview` is a compatibility
+  alias for this mixed routing; it never downloads stocks there.
+- `--provider alpaca` downloads US stocks/ETFs and reads stored TradingView
+  exceptions without making TradingView calls.
+- `--provider snapshot` is offline. For stock-derived sections, it prefers
+  stored Alpaca SPY and its matching batch; legacy TradingView stock histories
+  remain readable when no Alpaca SPY batch exists. Providers are never spliced
+  within a ratio or basket. Explicit `--snapshot`/`--download-date` imply an
+  offline run unless another provider is selected.
+- Alpaca downloads use the existing paginated/batched bar utility; missing stocks
+  are recorded, not silently replaced with a different provider. Credentials are
+  `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` in the process environment.
+- Earnings downloads and cached earnings analysis are currently disabled. Both
+  earnings report entries remain visible with **Currently disabled**. Existing
+  cache files are preserved. Re-enabling requires an explicit user request.
+- Daily reports reuse saved weekly GDX breadth. Only `--weekly` recalculates its
+  US-listed subset; see [GDX breadth](/references/gdx-breadth.md).
 
 # Data treatment
 

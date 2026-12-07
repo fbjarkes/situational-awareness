@@ -1,5 +1,9 @@
 # Knowledge update log
 
+## 2026-12-07
+
+- Made live report routing Alpaca-first for supported US stock/ETF bars, limited TradingView refreshes to five unsupported exception symbols with same-day reuse and stop-on-error behavior, and disabled all report earnings downloads/cache analysis while retaining Currently disabled sections. Updated AGENTS.md with the ongoing policy.
+
 ## 2026-11-04
 
 - Restricted report GDX breadth to US-listed holdings and made it a weekly study: --weekly refreshes the derived snapshot and writes a separate weekly edition, while daily editions reuse it with a Weekly badge and last observation date. Legacy international breadth is kept separate.
