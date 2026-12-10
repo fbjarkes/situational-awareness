@@ -6,11 +6,14 @@ tags: [breadth, relative-strength, SPY, IWM]
 status: draft
 generated:
   by: codex
-  at: "2026-12-10T11:26:58Z"
+  at: "2026-12-10T11:39:55Z"
 sources:
   - id: iwm-issuer
     resource: https://www.ishares.com/us/products/239710/ishares-russell-2000-etf
     title: Official IWM fund overview
+  - id: small-cap-leadership-commentary
+    resource: https://www.nasdaq.com/articles/june-second-quarter-2026-review-and-outlook
+    title: Nasdaq market review discussing small caps and broadening participation
 market_report:
   section: ratios
   implementation_status: metrics_available
@@ -24,6 +27,10 @@ IWM provides exposure to US small-cap stocks through the Russell 2000 Index.[^iw
 for matching US sessions, using TradingView `AMEX:SPY` and `AMEX:IWM`.
 
 # Interpretation
+
+Monthly small-cap leadership alongside gains in both indexes is consistent
+with a rally broadening beyond large caps. Small-cap lag during an S&P 500
+rally points to leadership tilted toward larger companies.[^small-cap-leadership-commentary]
 
 A rising ratio means the S&P 500 outperforms Russell 2000 small caps on a price basis;
 a falling ratio means the reverse. Both funds may still rise or fall together.
@@ -45,6 +52,7 @@ fetch both legs through Alpaca, sharing the SPY download across studies. Stored 
 latest complete pair; Alpaca requires an archived Alpaca pair or shows unavailable.
 
 [^iwm-issuer]: Official issuer fund overview, consulted 2026-11-04.
+[^small-cap-leadership-commentary]: Nasdaq market review, consulted 2026-12-10.
 
 # Chart window configuration
 

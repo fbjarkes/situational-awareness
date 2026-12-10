@@ -6,7 +6,7 @@ tags: [breadth, relative-strength, RSPD, RSPS, sectors]
 status: draft
 generated:
   by: codex
-  at: "2026-12-10T11:26:58Z"
+  at: "2026-12-10T11:37:20Z"
 sources:
   - id: rspd-issuer
     resource: https://www.invesco.com/us-rest/contentdetail?contentId=1e0c7c23dbd92610VgnVCM1000006e36b50aRCRD&dnsName=us
@@ -14,6 +14,9 @@ sources:
   - id: rsps-issuer
     resource: https://www.invesco.com/content/dam/invesco/us/en/product-documents/etf/fact-sheet/rsps-invesco-s-p-500-equal-weight-consumer-staples-etf-us.pdf
     title: Invesco RSPS fund factsheet
+  - id: sector-leadership-commentary
+    resource: https://www.allstarcharts.com/2025-04-16/defense-holds-strong
+    title: All Star Charts commentary on RSPD versus RSPS
 market_report:
   section: ratios
   implementation_status: metrics_available
@@ -30,6 +33,10 @@ product). Read a complete pair from one download date and provider; do not
 forward-fill missing dates or divide by zero. Preserve gaps in the chart.
 
 # Interpretation
+
+Month-over-month staples leadership suggests a more defensive tilt among
+consumer stocks. Discretionary leadership suggests stronger appetite for
+economically sensitive consumer stocks.[^sector-leadership-commentary]
 
 A rising ratio means discretionary has outperformed staples on a price basis;
 a falling ratio means the opposite. Both funds can rise or fall together.
@@ -54,6 +61,7 @@ legs remain unavailable; do not download them through TradingView.
 
 [^rspd-issuer]: Invesco RSPD factsheet, consulted 2026-11-04; equal-weight S&P 500 consumer discretionary sector exposure and quarterly rebalancing.
 [^rsps-issuer]: Invesco RSPS factsheet, consulted 2026-11-04; equal-weight S&P 500 consumer staples sector exposure and quarterly rebalancing.
+[^sector-leadership-commentary]: Practitioner interpretation of the equal-weight ratio, consulted 2026-12-10.
 
 # Chart window configuration
 

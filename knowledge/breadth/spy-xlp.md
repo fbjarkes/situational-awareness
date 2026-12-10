@@ -6,11 +6,14 @@ tags: [breadth, relative-strength, SPY, XLP]
 status: draft
 generated:
   by: codex
-  at: "2026-12-10T11:26:58Z"
+  at: "2026-12-10T11:39:55Z"
 sources:
   - id: xlp-issuer
     resource: https://www.ssga.com/us/en/intermediary/etfs/state-street-consumer-staples-select-sector-spdr-etf-xlp
     title: Official XLP fund overview
+  - id: defensive-sector-commentary
+    resource: https://articles.stockcharts.com/article/utilities-staples-health-care-are-defensive-sectors-signaling-market-trouble/
+    title: StockCharts analysis of defensive sector relative strength
 market_report:
   section: ratios
   implementation_status: metrics_available
@@ -24,6 +27,10 @@ XLP tracks the Consumer Staples Select Sector Index.[^xlp-issuer]
 for matching US sessions, using TradingView `AMEX:SPY` and `AMEX:XLP`.
 
 # Interpretation
+
+Monthly staples leadership suggests a more defensive tilt among large caps.
+Staples lagging the S&P 500 suggests that tilt is easing. Relative strength in
+other defensive sectors can corroborate a broader shift.[^defensive-sector-commentary]
 
 A rising ratio means the S&P 500 outperforms consumer staples on a price basis;
 a falling ratio means the reverse. Both funds may still rise or fall together.
@@ -45,6 +52,7 @@ fetch both legs through Alpaca, sharing the SPY download across studies. Stored 
 latest complete pair; Alpaca requires an archived Alpaca pair or shows unavailable.
 
 [^xlp-issuer]: Official issuer fund overview, consulted 2026-11-04.
+[^defensive-sector-commentary]: Practitioner analysis of defensive sectors versus SPY, consulted 2026-12-10.
 
 # Chart window configuration
 
