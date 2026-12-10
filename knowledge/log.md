@@ -1,5 +1,9 @@
 # Knowledge update log
 
+## 2026-12-10
+
+- Added exploratory forward-return research TODOs for [RSPD / RSPS](/breadth/rspd-rsps.md#research-todos), [SPY / XLP](/breadth/spy-xlp.md#research-todos), and [SPY / IWM](/breadth/spy-iwm.md#research-todos).
+
 ## 2026-12-07
 
 - Made live report routing Alpaca-first for supported US stock/ETF bars, limited TradingView refreshes to five unsupported exception symbols with same-day reuse and stop-on-error behavior, and disabled all report earnings downloads/cache analysis while retaining Currently disabled sections. Updated AGENTS.md with the ongoing policy.

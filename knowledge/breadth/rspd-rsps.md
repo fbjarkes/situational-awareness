@@ -5,8 +5,8 @@ description: RSPD divided by RSPS as a descriptive equal-weight sector-leadershi
 tags: [breadth, relative-strength, RSPD, RSPS, sectors]
 status: draft
 generated:
-  by: codex/market-report-poc
-  at: "2026-12-07T10:05:59Z"
+  by: codex
+  at: "2026-12-10T11:26:58Z"
 sources:
   - id: rspd-issuer
     resource: https://www.invesco.com/us-rest/contentdetail?contentId=1e0c7c23dbd92610VgnVCM1000006e36b50aRCRD&dnsName=us
@@ -61,3 +61,11 @@ legs remain unavailable; do not download them through TradingView.
 Process environment overrides the file; `--ratio-lookback MONTHS` overrides both.
 The setting is independent of the other report charts. Fresh Alpaca runs
 request enough history; stored runs flag incomplete histories without downloading.
+
+# Research TODOs
+
+- [ ] Study whether large 20-session moves in RSPD / RSPS precede broader market moves or continued relative leadership.
+  - Test the first close when the 20-session ratio change reaches +5% or higher, or -5% or lower, from inside that range. Require aligned sessions and full lookback coverage.
+  - Measure SPY price returns and the RSPD / RSPS ratio change over the next 5, 10, 20, and 50 trading sessions. Compare each direction with unconditional outcomes from the same eligible dates and horizons.
+  - Report event counts, mean and median returns, positive frequency, worst interim SPY drawdown, and the worst interim ratio move against the signal direction. Report all events and a non-overlapping sample by horizon.
+  - Record the Alpaca download date and input hashes for RSPD, RSPS, and SPY, using one batch and split-adjusted prices without dividends. Document missing sessions, incomplete horizons, signal-close execution assumptions, regime clustering, multiple testing, and sector concentration and changes in equal-weight index composition.

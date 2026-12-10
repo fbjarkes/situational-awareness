@@ -5,8 +5,8 @@ description: SPY divided by IWM as a descriptive relative-leadership study.
 tags: [breadth, relative-strength, SPY, IWM]
 status: draft
 generated:
-  by: codex/market-report-poc
-  at: "2026-12-07T10:05:59Z"
+  by: codex
+  at: "2026-12-10T11:26:58Z"
 sources:
   - id: iwm-issuer
     resource: https://www.ishares.com/us/products/239710/ishares-russell-2000-etf
@@ -52,3 +52,11 @@ latest complete pair; Alpaca requires an archived Alpaca pair or shows unavailab
 Process environment overrides the file; `--ratio-lookback MONTHS` overrides both.
 The setting is independent of the other report charts. Fresh Alpaca runs
 request enough history; stored runs flag incomplete histories without downloading.
+
+# Research TODOs
+
+- [ ] Study whether large 20-session moves in SPY / IWM precede broader market moves or continued relative leadership.
+  - Test the first close when the 20-session ratio change reaches +5% or higher, or -5% or lower, from inside that range. Require aligned sessions and full lookback coverage.
+  - Measure SPY price returns and the SPY / IWM ratio change over the next 5, 10, 20, and 50 trading sessions. Compare each direction with unconditional outcomes from the same eligible dates and horizons.
+  - Report event counts, mean and median returns, positive frequency, worst interim SPY drawdown, and the worst interim ratio move against the signal direction. Report all events and a non-overlapping sample by horizon.
+  - Record the Alpaca download date and input hashes for SPY and IWM, using one batch and split-adjusted prices without dividends. Document missing sessions, incomplete horizons, signal-close execution assumptions, regime clustering, multiple testing, and differences in index composition and changes around small-cap index reconstitution.
