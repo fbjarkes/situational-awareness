@@ -132,6 +132,7 @@ def build_report(payload: dict, requested: date, lookback: int, source: str,
         intraday = date.fromisoformat(latest["date"]) == symbol_fetched_ny.date() and symbol_fetched_ny.time() < MARKET_CLOSE
         as_of = (f"intraday {latest['date']} {symbol_fetched_ny:%H:%M} ET" if intraday else f"close {latest['date']}")
         series[symbol] = {"latest": latest, "latest_status": "intraday" if intraday else "close", "as_of": as_of, "fetched_at": symbol_fetched,
+                          "previous_close": previous["close"] if previous else None,
                           "daily_change": round(latest["close"] - previous["close"], 4) if previous else None,
                           "five_session_change": round(latest["close"] - fifth["close"], 4) if fifth else None,
                           "observations": visible}
@@ -358,6 +359,14 @@ def attach_breadth_knowledge(report: dict) -> None:
                              "metadata": metadata, "content": content}
     report["breadth_knowledge"] = knowledge
     report["interpretation"] = breadth_interpretation(report)
+    for symbol, entry in knowledge.items():
+        label = entry["metadata"]["market_report"].get("downward_crossing_label")
+        series = report["series"][symbol]
+        previous = series.get("previous_close")
+        if (label and series["latest_status"] == "close" and previous is not None
+                and previous >= label["threshold"] > series["latest"]["close"]):
+            report["interpretation_label"] = label["text"]
+            break
 
 
 def render_section(title: str, visual: str, interpretation: str) -> str:

@@ -2,6 +2,8 @@
 
 ## 2026-12-10
 
+- Added the exploratory label for a completed [MMOF](/breadth/mmof.md) cross below 20 and market-tone labels for the three price ratios.
+
 - Updated the report commentary for [RSPD / RSPS](/breadth/rspd-rsps.md), [SPY / XLP](/breadth/spy-xlp.md), and [SPY / IWM](/breadth/spy-iwm.md) to relate monthly leadership to consumer-sector risk appetite, defensive positioning, and large-cap versus small-cap leadership.
 
 - Added exploratory forward-return research TODOs for [RSPD / RSPS](/breadth/rspd-rsps.md#research-todos), [SPY / XLP](/breadth/spy-xlp.md#research-todos), and [SPY / IWM](/breadth/spy-iwm.md#research-todos).

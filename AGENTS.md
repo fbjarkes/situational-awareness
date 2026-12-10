@@ -25,6 +25,18 @@
 - Keep research reproducible: record inputs, download dates, adjustment policy,
   sample sizes, baseline, overlap, drawdowns, and known biases alongside results.
 
+## Chart interpretation labels
+
+- Use market-tone labels for descriptive readings, such as Defensive tilt,
+  Risk-on tilt, Neutral, or Broadening rally. A rally label requires evidence
+  of rising prices over the same comparison window.
+- Use Bullish or Bearish for a stated forward market implication. Append
+  “· exploratory” when the evidence is exploratory. Reserve Strongly Bullish
+  and Strongly Bearish for independently validated evidence of a strong effect.
+  Use Mixed when the applicable evidence points in different directions.
+- Keep each label's exact trigger with the corresponding chart methodology
+  or interpretation code. Include the displayed label in report JSON.
+
 ## TODOs and research plans
 
 - Keep topic-specific tasks in the relevant knowledge concept, under

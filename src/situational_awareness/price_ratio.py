@@ -15,16 +15,20 @@ RATIO_STUDIES = (
     dict(numerator=RSPD_RSPS[0], denominator=RSPD_RSPS[1], title='Consumer discretionary / staples',
          numerator_label='equal-weight consumer discretionary', denominator_label='equal-weight consumer staples',
          context='This compares cyclical and defensive consumer stocks.',
+         tone_labels=('Risk-on tilt', 'Defensive tilt'),
          rising_context='Discretionary stocks outperformed staples, suggesting stronger appetite for economically sensitive consumer companies.',
          falling_context='Consumer stocks are showing a more defensive tilt. Staples are leading discretionary stocks, suggesting a weaker appetite for economically sensitive consumer companies.'),
     dict(numerator='AMEX:SPY', denominator='AMEX:XLP', title='S&P 500 / consumer staples',
          numerator_label='S&P 500', denominator_label='consumer staples',
          context='This compares the broad large-cap market with its consumer staples sector.',
+         tone_labels=('Risk-on tilt', 'Defensive tilt'),
          rising_context='Staples are losing ground to the S&P 500, suggesting the defensive tilt toward staples is easing.',
          falling_context='Staples are gaining ground on the S&P 500, suggesting a more defensive tilt among large caps. Strength in other defensive sectors would suggest a broader shift.'),
     dict(numerator='AMEX:SPY', denominator='AMEX:IWM', title='S&P 500 / small caps',
          numerator_label='S&P 500', denominator_label='Russell 2000 small caps',
          context='This compares large-cap and small-cap leadership.',
+         tone_labels=('Large-cap leadership', 'Small-cap leadership'),
+         rally_labels=('Large-cap-led rally', 'Broadening rally'),
          rising_context='Leadership favors larger companies. If the S&P 500 is rising, small-cap underperformance suggests the rally is concentrated in larger stocks.',
          falling_context='Small caps are gaining ground on large caps. When both indexes are rising, that is consistent with the rally broadening beyond large caps.'),
 )
@@ -44,7 +48,8 @@ def ratio_points(numerator, denominator):
 def build_price_ratio(numerator, denominator, as_of, *, months=None, data_root=BAR_ROOT,
                       provider='tradingview', download_date=None, title=None,
                       numerator_label=None, denominator_label=None, context=None,
-                      rising_context=None, falling_context=None):
+                      rising_context=None, falling_context=None, tone_labels=None,
+                      rally_labels=None):
     """Build any exchange-qualified US stock/ETF ratio using one paired batch."""
     months = ratio_lookback_months(months)
     if provider not in ('tradingview', 'alpaca'):
@@ -105,6 +110,14 @@ def build_price_ratio(numerator, denominator, as_of, *, months=None, data_root=B
             if market_context:
                 result['interpretation'] = market_context
                 result['show_monthly_reading'] = True
+        if tone_labels and previous:
+            labels = tone_labels
+            if rally_labels:
+                start_day = date.fromisoformat(previous['date'])
+                end_day = date.fromisoformat(latest['date'])
+                if all(closes[s][end_day] > closes[s][start_day] for s in symbols):
+                    labels = rally_labels
+            result['interpretation_label'] = labels[0] if change > 0 else labels[1] if change < 0 else 'Neutral'
     except ValueError as error:
         result['unavailable'] = str(error)
     return result
@@ -150,8 +163,13 @@ def ratio_card(section):
     gap_note = ' Latest input sessions are unmatched; the displayed reading is the last paired close.' if section.get('latest_pair_missing') else ''
     return (f'<article class="card" style="margin-top:24px" aria-labelledby="{heading_id}"><div class="card-header"><div>{title}<p class="subheading">{label} · daily closing-price ratio</p></div><span class="period">{period}</span></div>{history_note}'
             f'<div class="readings"><span>Ratio <strong>{section["latest"]:.3f}</strong> · {section["as_of"]}{provisional}</span>{monthly_reading}</div><div class="chart">' + ''.join(svg) + '</div>'
-            f'<p class="interpretation">{escape(section["interpretation"])}</p><details class="details"><summary>Ratio calculation and sources</summary>'
+            f'{interpretation_paragraph(section["interpretation"], section.get("interpretation_label"))}<details class="details"><summary>Ratio calculation and sources</summary>'
             f'<p>{escape(section["numerator_label"])} close divided by {escape(section["denominator_label"])} close for the same US session. Rising means the numerator outperforms the denominator; both ETFs may still be rising or falling. This is an unrebased price ratio; dividends are excluded and the level 1 has no special signal meaning.</p><p>Provider: {escape(section["provider"])} · paired download batch {section["download_date"]}. No dates or providers are mixed within this ratio; missing/invalid closes produce chart gaps.{gap_note} Raw input hashes and observation dates are in report JSON.</p></details></article>')
+
+
+def interpretation_paragraph(text, label=None):
+    badge = f'<strong class="period">{escape(label)}</strong> ' if label else ''
+    return f'<p class="interpretation">{badge}{escape(text)}</p>'
 
 
 def build_breadth_ratios(as_of, **kwargs):

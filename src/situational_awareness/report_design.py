@@ -2,7 +2,7 @@
 from datetime import date
 from html import escape
 from situational_awareness.cot_design import cot_cards
-from situational_awareness.price_ratio import ratio_card
+from situational_awareness.price_ratio import interpretation_paragraph, ratio_card
 
 
 CSS = """
@@ -353,7 +353,7 @@ def render_report(report, chart, interpretation):
                f'<p class="subheading">MMOH · 100-day average &nbsp; / &nbsp; MMOF · 150-day average</p></div><span class="period">{report["lookback_months"]}-month view</span></div>'
                f'{source_note}<div class="readings">{readings}</div><div class="chart">{responsive_chart(report)}</div>'
                '<div class="chart-caption"><span>Share of stocks (%) · 0–100 scale</span><span>TradingView</span></div>'
-               f'<p class="interpretation">{escape(interpretation(report))}</p>{details(report)}</article>') if report["series"] else (
+               f'{interpretation_paragraph(interpretation(report), report.get("interpretation_label"))}{details(report)}</article>') if report["series"] else (
                '<article class="card" aria-labelledby="breadth-title"><div class="card-header"><div><h3 id="breadth-title">Stocks above their moving averages</h3>'
                '<p class="subheading">MMOH · 100-day average &nbsp; / &nbsp; MMOF · 150-day average</p></div><span class="period">Unavailable</span></div>'
                f'<div class="unavailable" role="note"><strong>No breadth data for this provider</strong>{escape(report.get("breadth_unavailable", "No observations are available."))}</div></article>')

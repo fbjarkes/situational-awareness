@@ -6,8 +6,8 @@ resource: https://www.tradingview.com/symbols/INDEX-MMOF/
 tags: [breadth, MMOF]
 status: draft
 generated:
-  by: claude-code/claude-opus-5-5
-  at: "2026-10-26T12:00:00Z"
+  by: codex
+  at: "2026-12-10T12:06:18Z"
 market_report:
   symbol: INDEX:MMOF
   section: breadth
@@ -18,6 +18,9 @@ market_report:
   universe_status: undocumented_in_consulted_source
   evidence_status: exploratory
   studied_crossing_thresholds: [30, 25, 20]
+  downward_crossing_label:
+    threshold: 20
+    text: Bullish · exploratory
   insight_source: /references/breadth-crossing-study.md
   data_providers:
     tradingview:
@@ -59,6 +62,10 @@ TradingView labels MMOF as the percentage of stocks above their
 confirmed by that label; the complete methodology remains unresolved.
 
 # Interpretation
+
+The report displays **Bullish · exploratory** when the latest completed
+MMOF close is below 20 and the preceding available close was at or above 20.
+This label summarizes historical forward SPY returns after that crossing.[^crossing-study]
 
 As a percentage, a value of 20 represents 20% of the included stocks above
 the specified average. Changes are measured in percentage points.
