@@ -2,6 +2,8 @@
 
 ## 2026-12-10
 
+- Added everyday [Market Breadth](/breadth/index.md) participation labels based on the 50% level in both indicators. The confirmed MMOF crossing label takes precedence.
+
 - Added the exploratory label for a completed [MMOF](/breadth/mmof.md) cross below 20 and market-tone labels for the three price ratios.
 
 - Updated the report commentary for [RSPD / RSPS](/breadth/rspd-rsps.md), [SPY / XLP](/breadth/spy-xlp.md), and [SPY / IWM](/breadth/spy-iwm.md) to relate monthly leadership to consumer-sector risk appetite, defensive positioning, and large-cap versus small-cap leadership.

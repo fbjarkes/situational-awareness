@@ -307,6 +307,15 @@ def chart_svg(report: dict, compact: bool = False) -> str:
     return "".join(parts) + "</svg>"
 
 
+def breadth_participation(report: dict) -> tuple[str, str]:
+    below_half = sum(report["series"][symbol]["latest"]["close"] < 50 for symbol in SYMBOLS)
+    if below_half == len(SYMBOLS):
+        return "Limited participation", "both readings are below 50%"
+    if below_half == 0:
+        return "Broad participation", "both readings are at or above 50%"
+    return "Mixed participation", "only one reading is below 50%"
+
+
 def breadth_interpretation(report: dict) -> str:
     knowledge = report.get("breadth_knowledge")
     if knowledge:
@@ -321,7 +330,7 @@ def breadth_interpretation(report: dict) -> str:
                 for threshold in config["studied_crossing_thresholds"]:
                     if previous >= threshold > s["latest"]["close"]:
                         crossings.append(f'{symbol.split(":")[1]} below {threshold}')
-        level = "both below half, indicating limited participation" if all(report["series"][s]["latest"]["close"] < 50 for s in SYMBOLS) else "participation differs across the two horizons"
+        _, level = breadth_participation(report)
         first = "; ".join(readings) + f" — {level}."
         if crossings:
             second = " New downward crossings: " + ", ".join(crossings) + "; the linked historical study is exploratory and does not establish a buying signal."
@@ -359,6 +368,7 @@ def attach_breadth_knowledge(report: dict) -> None:
                              "metadata": metadata, "content": content}
     report["breadth_knowledge"] = knowledge
     report["interpretation"] = breadth_interpretation(report)
+    report["interpretation_label"], _ = breadth_participation(report)
     for symbol, entry in knowledge.items():
         label = entry["metadata"]["market_report"].get("downward_crossing_label")
         series = report["series"][symbol]
