@@ -308,12 +308,12 @@ def chart_svg(report: dict, compact: bool = False) -> str:
 
 
 def breadth_participation(report: dict) -> tuple[str, str]:
-    below_half = sum(report["series"][symbol]["latest"]["close"] < 50 for symbol in SYMBOLS)
-    if below_half == len(SYMBOLS):
-        return "Limited participation", "both readings are below 50%"
-    if below_half == 0:
-        return "Broad participation", "both readings are at or above 50%"
-    return "Mixed participation", "only one reading is below 50%"
+    readings = [report["series"][symbol]["latest"]["close"] for symbol in SYMBOLS]
+    if max(readings) < 45:
+        return "Slightly bearish · breadth", "both readings are below 45%"
+    if min(readings) > 55:
+        return "Broad participation", "both readings are above 55%"
+    return "Neutral", "the readings are near 50% or differ across the two horizons"
 
 
 def breadth_interpretation(report: dict) -> str:

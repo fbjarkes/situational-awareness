@@ -2,6 +2,8 @@
 
 ## 2026-12-10
 
+- Refined the [Market Breadth](/breadth/index.md) labels with a 45%–55% neutral band. Both readings below 45% show Slightly bearish · breadth, and both above 55% show Broad participation. The confirmed MMOF crossing label takes precedence.
+
 - Added everyday [Market Breadth](/breadth/index.md) participation labels based on the 50% level in both indicators. The confirmed MMOF crossing label takes precedence.
 
 - Added the exploratory label for a completed [MMOF](/breadth/mmof.md) cross below 20 and market-tone labels for the three price ratios.
