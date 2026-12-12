@@ -11,6 +11,8 @@ import io
 import json
 from pathlib import Path
 from urllib.request import Request, urlopen
+
+from situational_awareness.report_log import record_call
 import zipfile
 from zoneinfo import ZoneInfo
 
@@ -61,7 +63,9 @@ def download_history(*, root=ROOT, refresh=False, now=None):
         meta_path = folder / f"fut_fin_txt_{year}.metadata.json"
         if refresh or not path.exists() or not meta_path.exists():
             url = f"https://www.cftc.gov/files/dea/history/fut_fin_txt_{year}.zip"
-            raw = urlopen(Request(url, headers={"User-Agent": "situational-awareness/1.0"}), timeout=40).read()
+            request = Request(url, headers={"User-Agent": "situational-awareness/1.0"})
+            record_call("CFTC public HTTP requests")
+            raw = urlopen(request, timeout=40).read()
             fetched = datetime.now(timezone.utc).isoformat()
             with zipfile.ZipFile(io.BytesIO(raw)) as archive:
                 member = next(n for n in archive.namelist() if n.lower().endswith('.txt'))

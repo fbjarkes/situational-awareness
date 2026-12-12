@@ -23,6 +23,7 @@ from situational_awareness.market_leaders import build_market_leaders
 from situational_awareness.cot import build_cot_section, download_history as download_cot_history, MARKETS as COT_MARKETS
 from situational_awareness.weekly_studies import update_gdx_breadth
 from situational_awareness.report_delivery import copy_report_to_tailscale
+from situational_awareness.report_log import record_call, report_log
 from situational_awareness.config import ratio_lookback_months
 from situational_awareness.price_ratio import build_breadth_ratios, RATIO_SYMBOLS
 from situational_awareness.providers import alpaca_symbol, alpaca_unavailable_reason, fetch_alpaca_daily, provider_label
@@ -70,12 +71,15 @@ async def fetch_tradingview(endpoint: str, as_of: date, start: date, symbols: tu
     series = {}
     async with streamablehttp_client(endpoint, headers=headers, timeout=30, sse_read_timeout=60) as (read, write, _):
         async with ClientSession(read, write) as session:
+            record_call("TradingView MCP initializations")
             await session.initialize()
+            record_call("TradingView MCP tool listings")
             available = await session.list_tools()
             candidates = [t.name for t in available.tools if t.name.endswith("get_ohlcv")]
             if len(candidates) != 1:
                 raise ValueError("MCP endpoint must expose one TradingView get_ohlcv tool")
             for symbol in symbols:
+                record_call("TradingView MCP tool calls")
                 result = await tradingview_call_tool(session, candidates[0], {
                     "symbol": symbol, "interval": "1D", "count": 5000,
                     "date_from": start.isoformat(), "date_to": as_of.isoformat(),
@@ -486,6 +490,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ratio-lookback", type=int, metavar="MONTHS", help="Ratio chart window; RATIO_LOOKBACK_MONTHS or .env (default 36)")
     parser.add_argument("--format", default="html,json", help="html, json, or html,json")
     parser.add_argument("--output", type=Path, default=ROOT / "reports")
+    parser.add_argument("--debug", action="store_true", help="Log each provider operation attempt in addition to report stages and totals")
+    parser.add_argument("--alpaca-mcp-calls", type=int, default=0, metavar="N",
+                        help="Include N Alpaca MCP tool attempts made outside this process for this report")
+    parser.add_argument("--tradingview-mcp-calls", type=int, default=0, metavar="N",
+                        help="Include N TradingView MCP tool attempts made outside this process for this report")
     parser.add_argument("--no-copy", action="store_true", help="Skip the default Tailscale HTML report copy")
     parser.add_argument("--tailscale-target", help="Override REPORT_TAILSCALE_TARGET for this run")
     parser.add_argument("--weekly", action="store_true", help="Refresh weekly studies and write a separate weekly report; daily runs reuse their snapshots")
@@ -510,12 +519,27 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--lookback must be between 1 and 120 months")
     if args.vix_period < 1:
         parser.error("--vix-period must be positive")
+    if min(args.alpaca_mcp_calls, args.tradingview_mcp_calls) < 0:
+        parser.error("External MCP call counts must be nonnegative")
     now = datetime.now(NY)
     today = now.date()
     report_today = datetime.now(ZoneInfo("Europe/Stockholm")).date()
     requested = args.date or report_today
     if requested > report_today:
         parser.error("--date cannot be in the future")
+    with report_log(args.output, requested, args.weekly, args.debug,
+                    alpaca_mcp_calls=args.alpaca_mcp_calls, tradingview_mcp_calls=args.tradingview_mcp_calls) as log:
+        log.info("Starting %s report for %s with provider policy %s",
+                 "weekly" if args.weekly else "daily", requested, requested_provider)
+        result = run_report(args, parser, formats, requested, requested_provider, supplement, now, today, log)
+        if result == 0:
+            log.info("Report generation completed")
+        else:
+            log.error("Report generation failed (exit %d)", result)
+        return result
+
+
+def run_report(args, parser, formats, requested, requested_provider, supplement, now, today, log):
     try:
         coverage = []
         report = None
@@ -529,6 +553,7 @@ def main(argv: list[str] | None = None) -> int:
         exception_downloads, exception_notes = [], []
         if args.provider == "alpaca":
             # All US stock/ETF bars use Alpaca; failures never trigger TradingView stock downloads.
+            log.info("Fetching stock and ETF bars from Alpaca (%s feed)", args.alpaca_feed)
             alpaca_payload = fetch_alpaca_daily(report_stock_symbols(), spy_start, observation_cutoff(requested, today, args.close_only) + timedelta(days=1),
                                                 feed=args.alpaca_feed)
             missing_stocks = alpaca_payload.pop("empty_symbols", [])
@@ -541,10 +566,15 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 spy_note = "Alpaca returned no SPY daily bars for the requested window."
         if supplement:
+            log.info("Checking TradingView exceptions for cache reuse or refresh")
             exception_downloads, exception_notes = refresh_tradingview_exceptions(
                 args.mcp_url, observation_cutoff(requested, today, args.close_only),
                 requested - timedelta(days=max(SPY_HISTORY_DAYS, args.vix_period * 2)),
                 args.data_root, refresh=args.refresh)
+            log.info("Saved %d TradingView exception series", len(exception_downloads))
+            for note in exception_notes:
+                log.warning("%s", note)
+        log.info("Loading stored breadth, SPY and VIX inputs")
         if args.provider == "alpaca":
             if args.snapshot:
                 parser.error("--snapshot does not apply to live providers")
@@ -601,6 +631,7 @@ def main(argv: list[str] | None = None) -> int:
                              "status": "substituted" if vix_payload else "unavailable",
                              "reason": "VIX is a spot volatility index, not a US stock or ETF available from Alpaca.",
                              "source": f"stored TradingView batch day/{vix_payload['download_date']}" if vix_payload else None})
+        log.info("Building Market Breadth, SPY and VIX sections")
         if report is None:
             report = build_report(payload, requested, args.lookback, source, now, args.close_only)
         report["requested_provider"] = None if args.provider == "snapshot" else requested_provider
@@ -619,6 +650,7 @@ def main(argv: list[str] | None = None) -> int:
         theme_provider = spy_provider
         theme_batch = stock_batch or batch or (payload.get("download_date") if payload else None)
         report["edition"] = "weekly" if args.weekly else "daily"
+        log.info("Building GDX breadth section (%s)", "weekly refresh" if args.weekly else "stored weekly snapshot")
         try:
             report["weekly_studies"] = {"gdx_breadth": update_gdx_breadth(
                 weekly=args.weekly, knowledge=ROOT / "knowledge", symbol_map=ROOT / "data/gdx-symbol-map.json",
@@ -628,19 +660,24 @@ def main(argv: list[str] | None = None) -> int:
             report["weekly_studies"] = {"gdx_breadth": {"status": "unavailable", "updated": False}}
             report["notes"].append(f"Weekly GDX refresh unavailable: {error}. Previous saved snapshot retained.")
         attach_gdx_breadth(report, args.gdx_breadth, now, args.close_only)
+        log.info("Building Theme Returns and collecting open research TODOs")
         report["theme_returns"] = build_theme_returns(ROOT / "knowledge", observation_cutoff(requested, today, args.close_only),
                                                      data_root=args.data_root, download_date=theme_batch,
                                                      provider=theme_provider, symbol_map=ROOT / "data/gdx-symbol-map.json")
         report["research_todos"] = collect_research_todos(ROOT / "knowledge")
+        log.info("Building Market Leaders")
         report["market_leaders"] = build_market_leaders(ROOT / "knowledge", observation_cutoff(requested, today, args.close_only),
                                                        data_root=args.data_root, download_date=report["theme_returns"]["download_date"],
                                                        provider=theme_provider, symbol_map=ROOT / "data/gdx-symbol-map.json")
         disable_earnings(report)
         if supplement:
+            log.info("Checking CFTC history for cache reuse or refresh")
             try:
                 download_cot_history()
             except Exception:
+                log.warning("CFTC history refresh failed. Using stored history when available.")
                 report["notes"].append("CFTC history refresh failed; COT uses the latest stored history when available.")
+        log.info("Building COT and Ratios sections")
         report["cot"] = build_cot_section(observation_cutoff(requested, today, args.close_only), bar_root=args.data_root)
         report["price_ratios"] = build_breadth_ratios(observation_cutoff(requested, today, args.close_only), months=args.ratio_lookback,
                                               data_root=args.data_root, provider=theme_provider)
@@ -658,13 +695,16 @@ def main(argv: list[str] | None = None) -> int:
         for fmt in sorted(formats):
             suffix = "-weekly" if args.weekly else ""
             path = args.output / f"market-report-{requested}{suffix}.{fmt}"
+            log.info("Writing %s", path.name)
             content = render_html(report) if fmt == "html" else json.dumps(report, indent=2, allow_nan=False)
             path.write_text(content, encoding="utf-8")
             print(f"Saved {path.resolve()}")
             if fmt == "html":
                 html_path = path
         if html_path is not None:
+            log.info("Checking Tailscale delivery")
             delivery = copy_report_to_tailscale(html_path, target=args.tailscale_target, enabled=not args.no_copy)
+            log.info("Tailscale delivery status %s", delivery["status"])
             print(delivery["message"])
         for symbol, s in report["series"].items():
             print(f'{symbol}: {s["latest"]["close"]:.2f} | daily {change_text(s["daily_change"])} | {s["as_of"]}')
@@ -686,10 +726,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"WARNING: {warning}", file=sys.stderr)
         return 0
     except (OSError, ValueError, KeyError, TypeError, StopIteration) as exc:
+        log.error("Report error (%s)", type(exc).__name__)
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     except Exception as exc:
         # MCP transport errors can contain request headers; avoid logging them.
+        log.error("Provider operation failed (%s)", type(exc).__name__)
         print(f"Error: provider operation failed ({type(exc).__name__}). Check endpoint and authentication.", file=sys.stderr)
         return 1
 

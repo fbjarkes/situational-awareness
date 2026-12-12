@@ -13,6 +13,8 @@ import os
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from situational_awareness.report_log import record_call
+
 PROVIDERS = {"tradingview": "TradingView", "alpaca": "Alpaca"}
 
 # TradingView exchange prefixes for US listings that Alpaca also carries.
@@ -83,7 +85,9 @@ def fetch_alpaca_daily(symbols, start: date, end: date | None = None, *, feed: s
                 query["end"] = end.isoformat()
             if token:
                 query["page_token"] = token
-            with opener(Request(f"{url}?{urlencode(query)}", headers=headers), timeout=60) as response:
+            request = Request(f"{url}?{urlencode(query)}", headers=headers)
+            record_call("Alpaca API-key HTTP requests")
+            with opener(request, timeout=60) as response:
                 page = json.loads(response.read())
             for symbol, bars in (page.get("bars") or {}).items():
                 for bar in bars:

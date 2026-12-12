@@ -224,6 +224,21 @@ Derived breadth snapshots and symbol maps remain outside the raw bar store.
 
 ## Live providers: Alpaca first
 
+Each market report run prints progress and call totals to stderr and writes a
+separate timestamped `market-report-*.log` under the report output directory
+(`reports/` by default). Use `--debug` to also see each attempted operation.
+Totals include failed attempts and Alpaca pagination. They distinguish
+TradingView MCP tool calls from session initialization and tool discovery,
+and list CFTC HTTP requests and Tailscale commands separately. Cache hits
+consume no calls. Counts cover report operations, excluding transport-level
+traffic such as redirects and requests issued by an MCP server internally.
+
+When fetching bars through connected tools before running the CLI, pass
+`--alpaca-mcp-calls N` and/or `--tradingview-mcp-calls N` to include those
+attempts in the same run log. Logs are per invocation. Compare runs by fetch
+day (Stockholm time) when tracking a daily quota, and include usage from
+other clients separately.
+
 The default is `--provider auto`. It downloads the complete stock/ETF universe
 through Alpaca, with batched/paginated requests, and uses TradingView only for
 MMOH, MMOF, VIX, ES1! and NQ1!. These five exception symbols reuse files fetched

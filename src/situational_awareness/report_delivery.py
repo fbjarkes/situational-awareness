@@ -8,6 +8,7 @@ import subprocess
 
 from dotenv import dotenv_values
 from situational_awareness.paths import PROJECT_ROOT
+from situational_awareness.report_log import record_call
 
 
 def copy_report_to_tailscale(path, *, target=None, enabled=True, env_file=None):
@@ -43,6 +44,7 @@ def copy_report_to_tailscale(path, *, target=None, enabled=True, env_file=None):
             return {"status": "skipped", "message": "Tailscale CLI unavailable; report kept locally."}
         options = dict(capture_output=True, text=True, stdin=subprocess.DEVNULL,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        record_call("Tailscale status commands")
         status = subprocess.run([binary, "status", "--json"], timeout=8, **options)
         if status.returncode:
             return {"status": "skipped", "message": "Tailscale status unavailable; report kept locally."}
@@ -55,6 +57,7 @@ def copy_report_to_tailscale(path, *, target=None, enabled=True, env_file=None):
             p.get("DNSName", "").split(".")[0].lower()}), None)
         if not peer or peer.get("Online") is not True:
             return {"status": "skipped", "message": "Tailscale report target is offline or unavailable; report kept locally."}
+        record_call("Tailscale copy commands")
         sent = subprocess.run([binary, "file", "cp", str(path), target + ":"], timeout=45, **options)
         if sent.returncode:
             return {"status": "failed", "message": "Tailscale report copy failed; report kept locally."}
